@@ -20,7 +20,7 @@ function ATSChecker() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    fetch("http://127.0.0.1:8000/api/resumes/latest/")
+    fetch("/api/resumes/latest/")
       .then((response) => {
         if (!response.ok) {
           throw new Error("No resume found");

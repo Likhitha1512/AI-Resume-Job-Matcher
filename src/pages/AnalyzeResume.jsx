@@ -51,7 +51,7 @@ function AnalyzeResume() {
     try {
       // Step 1: Upload resume
       const response = await fetch(
-        "http://127.0.0.1:8000/api/resumes/upload/",
+        "/api/resumes/upload/",
         {
           method: "POST",
           body: formData,
@@ -71,7 +71,7 @@ function AnalyzeResume() {
 
       // Step 2: AI Resume Analysis
       const analysisResponse = await fetch(
-        `http://127.0.0.1:8000/api/resumes/${resumeId}/analyze/`,
+        `/api/resumes/${resumeId}/analyze/`,
         {
           method: "POST",
         }
@@ -102,7 +102,7 @@ function AnalyzeResume() {
 
       // Step 3: ATS Analysis
       const atsResponse = await fetch(
-        `http://127.0.0.1:8000/api/resumes/${resumeId}/ats/`,
+        `/api/resumes/${resumeId}/ats/`,
         {
           method: "POST",
         }

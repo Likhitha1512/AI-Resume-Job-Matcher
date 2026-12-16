@@ -45,7 +45,7 @@ function History() {
 
   useEffect(() => {
     fetch(
-      "http://127.0.0.1:8000/api/resumes/history/"
+      "/api/resumes/history/"
     )
       .then((response) => {
         if (!response.ok) {
