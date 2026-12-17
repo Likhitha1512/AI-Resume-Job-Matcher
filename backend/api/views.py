@@ -1,6 +1,11 @@
+import os
+import tempfile
+
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
+
+from vercel.blob import put_blob
 
 from .models import Resume
 from .resume_parser import extract_resume_text
@@ -18,28 +23,62 @@ def upload_resume(request):
             status=status.HTTP_400_BAD_REQUEST
         )
 
-    resume = Resume.objects.create(
-        file=resume_file,
-        job_description=job_description
-    )
+    try:
+        # Read the uploaded file into memory
+        file_bytes = resume_file.read()
 
-    file_path = resume.file.path
+        # Upload to Vercel Blob
+        blob_result = put_blob(
+            resume_file.name,
+            file_bytes,
+            access="private",
+            content_length=len(file_bytes),
+            content_type=resume_file.content_type,
+            add_random_suffix=True,
+        )
 
-    extracted_text = extract_resume_text(file_path)
+        # Create a temporary file for PDF/DOCX text extraction.
+        # /tmp is writable on Vercel.
+        suffix = os.path.splitext(resume_file.name)[1]
 
-    resume.extracted_text = extracted_text
-    resume.save()
+        with tempfile.NamedTemporaryFile(
+            delete=False,
+            suffix=suffix
+        ) as temp_file:
+            temp_file.write(file_bytes)
+            temp_file_path = temp_file.name
 
-    return Response(
-        {
-            "message": "Resume uploaded and processed successfully!",
-            "resume_id": resume.id,
-            "file_name": resume.file.name,
-            "extracted_text": extracted_text,
-            "job_description": resume.job_description
-        },
-        status=status.HTTP_201_CREATED
-    )
+        try:
+            extracted_text = extract_resume_text(temp_file_path)
+        finally:
+            if os.path.exists(temp_file_path):
+                os.remove(temp_file_path)
+
+        # Store the Blob pathname in the existing FileField.
+        # We deliberately do NOT call resume.file.save(),
+        # because that would try to write to Vercel's read-only filesystem.
+        resume = Resume.objects.create(
+            file=blob_result.pathname,
+            job_description=job_description,
+            extracted_text=extracted_text
+        )
+
+        return Response(
+            {
+                "message": "Resume uploaded and processed successfully!",
+                "resume_id": resume.id,
+                "file_name": resume.file.name,
+                "extracted_text": extracted_text,
+                "job_description": resume.job_description
+            },
+            status=status.HTTP_201_CREATED
+        )
+
+    except Exception as e:
+        return Response(
+            {"error": str(e)},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR
+        )
 
 
 @api_view(["GET"])
@@ -77,8 +116,10 @@ def analyze_resume_api(request, resume_id):
             resume.extracted_text,
             resume.job_description
         )
+
         resume.analysis_result = result
         resume.save()
+
         return Response({
             "resume_id": resume.id,
             "analysis": result
@@ -118,8 +159,10 @@ def ats_score_api(request, resume_id):
             resume.extracted_text,
             resume.job_description
         )
+
         resume.ats_result = result
         resume.save()
+
         return Response({
             "resume_id": resume.id,
             "ats_analysis": result
@@ -136,7 +179,8 @@ def ats_score_api(request, resume_id):
             {"error": str(e)},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
-    
+
+
 @api_view(["GET"])
 def resume_history(request):
     resumes = Resume.objects.all().order_by("-uploaded_at")
@@ -154,6 +198,7 @@ def resume_history(request):
         })
 
     return Response(history)
+
 
 @api_view(["GET"])
 def latest_resume(request):
