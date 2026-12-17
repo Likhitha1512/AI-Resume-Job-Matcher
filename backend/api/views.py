@@ -1,3 +1,5 @@
+
+import asyncio
 import os
 import tempfile
 
@@ -27,14 +29,16 @@ def upload_resume(request):
         # Read the uploaded file into memory
         file_bytes = resume_file.read()
 
-        # Upload to Vercel Blob
-        blob_result = put_blob(
-            resume_file.name,
-            file_bytes,
-            access="private",
-            content_length=len(file_bytes),
-            content_type=resume_file.content_type,
-            add_random_suffix=True,
+        # Upload the resume to Vercel Blob
+        blob_result = asyncio.run(
+            put_blob(
+                resume_file.name,
+                file_bytes,
+                access="private",
+                content_length=len(file_bytes),
+                content_type=resume_file.content_type,
+                add_random_suffix=True,
+            )
         )
 
         # Create a temporary file for PDF/DOCX text extraction.
@@ -54,9 +58,9 @@ def upload_resume(request):
             if os.path.exists(temp_file_path):
                 os.remove(temp_file_path)
 
-        # Store the Blob pathname in the existing FileField.
-        # We deliberately do NOT call resume.file.save(),
-        # because that would try to write to Vercel's read-only filesystem.
+        # Store the Vercel Blob pathname in the existing FileField.
+        # We do NOT use resume.file.save(), because that would
+        # try to write to Vercel's read-only filesystem.
         resume = Resume.objects.create(
             file=blob_result.pathname,
             job_description=job_description,
